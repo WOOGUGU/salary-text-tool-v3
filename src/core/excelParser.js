@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx'
-import officeCrypto from 'officecrypto-tool'
+import { decryptOfficeFile, isEncrypted } from './officeDecrypt.js'
 
 export class PasswordRequiredError extends Error {
   constructor(fileName) {
@@ -9,21 +9,25 @@ export class PasswordRequiredError extends Error {
 }
 
 async function readWorkbook(data, password, fileName) {
-  if (officeCrypto.isEncrypted(data)) {
+  const encrypted = isEncrypted(data)
+
+  if (encrypted) {
     if (!password) {
       throw new PasswordRequiredError(fileName)
     }
-    try {
-      const decrypted = await officeCrypto.decrypt(data, { password })
-      return XLSX.read(decrypted, { type: 'array' })
-    } catch (err) {
-      if (err.message === 'The password is incorrect') {
-        throw new Error(`"${fileName}" 密码错误`)
-      }
-      throw err
+    const decrypted = await decryptOfficeFile(data, password)
+    if (!decrypted) {
+      throw new Error(`"${fileName}" 密码错误或加密格式不受支持`)
     }
+    return XLSX.read(new Uint8Array(decrypted), { type: 'array' })
   }
-  return XLSX.read(data, { type: 'array' })
+
+  // Not encrypted — parse directly
+  try {
+    return XLSX.read(data, { type: 'array' })
+  } catch (err) {
+    throw new Error(`读取 "${fileName}" 失败: ${err.message}`)
+  }
 }
 
 export function getSheetNames(file, password) {
