@@ -36,7 +36,17 @@
             />
             <t-alert v-if="tableA.rows.length" theme="success" style="margin-top:8px">
               已加载 {{ tableA.rows.length }} 行 · {{ tableA.headers.length }} 列
+              <template v-if="tableA.sheetNames.length > 1"> · 工作表: {{ tableA.activeSheet }}</template>
             </t-alert>
+            <t-select
+              v-if="tableA.sheetNames.length > 1"
+              v-model="tableA.activeSheet"
+              placeholder="选择工作表"
+              style="margin-top:8px; width:100%"
+              @change="(val) => handleSheetChange(val, 'A')"
+            >
+              <t-option v-for="s in tableA.sheetNames" :key="s" :value="s" :label="s" />
+            </t-select>
             <t-select
               v-if="tableA.headers.length"
               v-model="tableA.keyColumn"
@@ -62,7 +72,17 @@
             />
             <t-alert v-if="tableB.rows.length" theme="success" style="margin-top:8px">
               已加载 {{ tableB.rows.length }} 行 · {{ tableB.headers.length }} 列
+              <template v-if="tableB.sheetNames.length > 1"> · 工作表: {{ tableB.activeSheet }}</template>
             </t-alert>
+            <t-select
+              v-if="tableB.sheetNames.length > 1"
+              v-model="tableB.activeSheet"
+              placeholder="选择工作表"
+              style="margin-top:8px; width:100%"
+              @change="(val) => handleSheetChange(val, 'B')"
+            >
+              <t-option v-for="s in tableB.sheetNames" :key="s" :value="s" :label="s" />
+            </t-select>
             <t-select
               v-if="tableB.headers.length"
               v-model="tableB.keyColumn"
@@ -90,6 +110,20 @@
       <div v-for="d in duplicateDialog.items" :key="d.key" style="margin-bottom:4px">
         Table {{ d.table }} — 列 "{{ d.column }}" 中的键 "{{ d.key }}" 重复出现 (行 {{ d.rowA+2 }} 和行 {{ d.rowB+2 }})
       </div>
+    </t-dialog>
+
+    <!-- Password Dialog -->
+    <t-dialog
+      v-model:visible="passwordDialog.visible"
+      header="🔐 需要密码"
+      :confirm-btn="{ content: '确定', theme: 'primary' }"
+      cancel-btn="取消"
+      width="400px"
+      @confirm="onPasswordConfirm"
+      @cancel="onPasswordCancel"
+    >
+      <div style="margin-bottom:8px; color:#666;">文件 "{{ passwordDialog.fileName }}" 受密码保护，请输入密码：</div>
+      <t-input v-model="passwordInput" type="password" placeholder="请输入Excel密码" clearable @enter="onPasswordConfirm" />
     </t-dialog>
 
     <!-- Field Mapping Dialog -->
@@ -243,7 +277,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, nextTick, h } from 'vue'
-import { parseExcelFile, exportToExcel } from './core/excelParser.js'
+import { parseExcelFile, getSheetNames, exportToExcel, PasswordRequiredError } from './core/excelParser.js'
 import { calculateFormula } from './core/formulaEngine.js'
 import { matchRows } from './core/dataMatcher.js'
 import { applySync, computeComparison } from './core/syncEngine.js'
@@ -254,14 +288,43 @@ const configInput = ref(null)
 const mappingDialogVisible = ref(false)
 const comparisonKey = ref(0)
 
-const tableA = reactive({ rows: [], headers: [], keyColumn: '', fileName: '' })
-const tableB = reactive({ rows: [], headers: [], keyColumn: '', fileName: '' })
+const tableA = reactive({ rows: [], headers: [], keyColumn: '', fileName: '', sheetNames: [], activeSheet: '', rawFile: null, password: '' })
+const tableB = reactive({ rows: [], headers: [], keyColumn: '', fileName: '', sheetNames: [], activeSheet: '', rawFile: null, password: '' })
 const mappings = ref([])
 const comparisonResults = ref([])
 const selectedKey = ref({ A: null, B: null })
 const comparisonStats = ref(null)
 
 const duplicateDialog = reactive({ visible: false, items: [] })
+
+const passwordDialog = reactive({ visible: false, fileName: '' })
+const passwordInput = ref('')
+let passwordResolve = null
+
+function requestPassword(fileName) {
+  return new Promise((resolve) => {
+    passwordDialog.fileName = fileName
+    passwordInput.value = ''
+    passwordDialog.visible = true
+    passwordResolve = resolve
+  })
+}
+
+function onPasswordConfirm() {
+  if (passwordResolve) {
+    passwordResolve(passwordInput.value)
+    passwordResolve = null
+  }
+  passwordDialog.visible = false
+}
+
+function onPasswordCancel() {
+  if (passwordResolve) {
+    passwordResolve(null)
+    passwordResolve = null
+  }
+  passwordDialog.visible = false
+}
 
 // Assign row IDs for table keying
 function assignRowIds(rows) {
@@ -274,17 +337,75 @@ async function handleUpload(files, table) {
   if (!fileObj) return
   const file = fileObj.raw || fileObj
   if (!file) return
+  const target = table === 'A' ? tableA : tableB
+
   try {
-    const result = await parseExcelFile(file)
-    const target = table === 'A' ? tableA : tableB
+    let pwd = undefined
+    let sheetNames, result
+
+    while (true) {
+      try {
+        sheetNames = await getSheetNames(file, pwd)
+        result = await parseExcelFile(file, sheetNames[0], pwd)
+        break
+      } catch (err) {
+        if (err instanceof PasswordRequiredError) {
+          pwd = await requestPassword(file.name)
+          if (!pwd) return
+          continue
+        }
+        throw err
+      }
+    }
+
+    target.password = pwd || ''
     assignRowIds(result.rows)
     target.rows = result.rows
     target.headers = result.headers
     target.fileName = result.fileName
+    target.sheetNames = result.sheetNames
+    target.activeSheet = result.activeSheet
+    target.rawFile = file
     target.keyColumn = ''
-    MessagePlugin.success(`${result.fileName} 加载成功 (${result.rows.length} 行)`)
+    const sheetInfo = sheetNames.length > 1 ? ` (工作表: ${result.activeSheet})` : ''
+    MessagePlugin.success(`${result.fileName} 加载成功 (${result.rows.length} 行)${sheetInfo}`)
     comparisonResults.value = []
     comparisonStats.value = null
+  } catch (err) {
+    MessagePlugin.error(err.message)
+  }
+}
+
+async function handleSheetChange(sheetName, table) {
+  const target = table === 'A' ? tableA : tableB
+  if (!target.rawFile) return
+  try {
+    let pwd = target.password || undefined
+    let result
+
+    while (true) {
+      try {
+        result = await parseExcelFile(target.rawFile, sheetName, pwd)
+        break
+      } catch (err) {
+        if (err instanceof PasswordRequiredError) {
+          pwd = await requestPassword(target.rawFile.name)
+          if (!pwd) return
+          target.password = pwd
+          continue
+        }
+        throw err
+      }
+    }
+
+    assignRowIds(result.rows)
+    target.rows = result.rows
+    target.headers = result.headers
+    target.activeSheet = result.activeSheet
+    target.keyColumn = ''
+    comparisonResults.value = []
+    comparisonStats.value = null
+    MessagePlugin.success(`已切换到工作表 "${sheetName}" (${result.rows.length} 行)`)
   } catch (err) {
     MessagePlugin.error(err.message)
   }
@@ -417,6 +538,10 @@ function getCellStyle(colKey, row, table) {
     backgroundColor: '#fff0f0', padding: '2px 6px', borderRadius: '4px',
     boxShadow: 'inset 0 0 0 2px #f5a0a0',
   }
+  if (diff.status === 'match') return {
+    backgroundColor: '#e8f5e9', padding: '2px 6px', borderRadius: '4px',
+    boxShadow: 'inset 0 0 0 2px #66bb6a',
+  }
   return {}
 }
 
@@ -464,8 +589,8 @@ function exportTable(table) {
 // ── Config Persistence ─────────────────────────────
 function exportConfig() {
   const config = {
-    tableA: { keyColumn: tableA.keyColumn, fileName: tableA.fileName },
-    tableB: { keyColumn: tableB.keyColumn, fileName: tableB.fileName },
+    tableA: { keyColumn: tableA.keyColumn, fileName: tableA.fileName, activeSheet: tableA.activeSheet },
+    tableB: { keyColumn: tableB.keyColumn, fileName: tableB.fileName, activeSheet: tableB.activeSheet },
     mappings: mappings.value,
   }
   const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' })
@@ -491,9 +616,11 @@ function importConfig(e) {
       const config = JSON.parse(ev.target.result)
       if (config.tableA) {
         tableA.keyColumn = config.tableA.keyColumn || ''
+        tableA.activeSheet = config.tableA.activeSheet || ''
       }
       if (config.tableB) {
         tableB.keyColumn = config.tableB.keyColumn || ''
+        tableB.activeSheet = config.tableB.activeSheet || ''
       }
       if (config.mappings) {
         mappings.value = config.mappings

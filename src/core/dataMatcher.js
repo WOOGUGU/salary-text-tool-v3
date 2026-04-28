@@ -2,7 +2,8 @@ export function buildIndexMap(rows, keyColumn) {
   const map = new Map()
   const duplicates = []
   for (let i = 0; i < rows.length; i++) {
-    const key = String(rows[i][keyColumn] ?? '')
+    const key = String(rows[i][keyColumn] ?? '').trim()
+    if (!key) continue
     if (map.has(key)) {
       duplicates.push({ key, rowA: map.get(key), rowB: i })
     } else {
