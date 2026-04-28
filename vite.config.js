@@ -13,6 +13,7 @@ export default defineConfig({
   },
   define: {
     'global': 'globalThis',
+    'process.env.NODE_ENV': '"production"',
   },
   resolve: {
     alias: {
@@ -21,6 +22,7 @@ export default defineConfig({
       events: 'events',
       timers: 'timers-browserify',
       vm: 'vm-browserify',
+      util: 'util',
     },
   },
 })
