@@ -11,4 +11,16 @@ export default defineConfig({
   build: {
     outDir: 'dist',
   },
+  define: {
+    'global': 'globalThis',
+  },
+  resolve: {
+    alias: {
+      crypto: 'crypto-browserify',
+      stream: 'stream-browserify',
+      events: 'events',
+      timers: 'timers-browserify',
+      vm: 'vm-browserify',
+    },
+  },
 })

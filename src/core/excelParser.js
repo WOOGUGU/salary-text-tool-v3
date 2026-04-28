@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import officeCrypto from 'officecrypto-tool'
 
 export class PasswordRequiredError extends Error {
   constructor(fileName) {
@@ -7,31 +8,34 @@ export class PasswordRequiredError extends Error {
   }
 }
 
-function isPasswordError(err) {
-  const msg = err.message.toLowerCase()
-  return msg.includes('password') || msg.includes('encrypt')
-}
-
-function buildReadOptions(password) {
-  const opts = { type: 'array' }
-  if (password) opts.password = password
-  return opts
+async function readWorkbook(data, password, fileName) {
+  if (officeCrypto.isEncrypted(data)) {
+    if (!password) {
+      throw new PasswordRequiredError(fileName)
+    }
+    try {
+      const decrypted = await officeCrypto.decrypt(data, { password })
+      return XLSX.read(decrypted, { type: 'array' })
+    } catch (err) {
+      if (err.message === 'The password is incorrect') {
+        throw new Error(`"${fileName}" 密码错误`)
+      }
+      throw err
+    }
+  }
+  return XLSX.read(data, { type: 'array' })
 }
 
 export function getSheetNames(file, password) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target.result)
-        const workbook = XLSX.read(data, buildReadOptions(password))
+        const workbook = await readWorkbook(data, password, file.name)
         resolve(workbook.SheetNames)
       } catch (err) {
-        if (isPasswordError(err)) {
-          reject(password ? new Error(`"${file.name}" 密码错误`) : new PasswordRequiredError(file.name))
-        } else {
-          reject(new Error(`读取 "${file.name}" 失败: ${err.message}`))
-        }
+        reject(err)
       }
     }
     reader.onerror = () => reject(new Error(`读取 "${file.name}" 失败`))
@@ -42,21 +46,17 @@ export function getSheetNames(file, password) {
 export function parseExcelFile(file, sheetName, password) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target.result)
-        const workbook = XLSX.read(data, buildReadOptions(password))
+        const workbook = await readWorkbook(data, password, file.name)
         const name = sheetName || workbook.SheetNames[0]
         const sheet = workbook.Sheets[name]
         const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' })
         const headers = rows.length > 0 ? Object.keys(rows[0]) : []
         resolve({ rows, headers, fileName: file.name, sheetNames: workbook.SheetNames, activeSheet: name })
       } catch (err) {
-        if (isPasswordError(err)) {
-          reject(password ? new Error(`"${file.name}" 密码错误`) : new PasswordRequiredError(file.name))
-        } else {
-          reject(new Error(`解析 "${file.name}" 失败: ${err.message}`))
-        }
+        reject(err)
       }
     }
     reader.onerror = () => reject(new Error(`读取 "${file.name}" 失败`))
