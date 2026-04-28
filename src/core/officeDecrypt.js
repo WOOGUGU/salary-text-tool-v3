@@ -1,10 +1,10 @@
 import { read as CFB_read, find as CFB_find } from 'cfb'
+import aesjs from 'aes-js'
 
 const PACKAGE_CHUNK_SIZE = 4096
 const BLOCK_SIZE = 16
 
 // ── Agile Encryption constants ──────────────────────
-const AGILE_PREFIX = new Uint8Array([0x04, 0x00, 0x04, 0x00, 0x40, 0x00, 0x00, 0x00])
 const BLOCK_KEYS = {
   dataIntegrity: {
     hmacKey: new Uint8Array([0x5f, 0xb2, 0xad, 0x01, 0x0c, 0xb9, 0xe1, 0xf6]),
@@ -37,21 +37,16 @@ function toUint8Array(data) {
   throw new Error('Unsupported data type')
 }
 
-function createArrayBufferFromUint8Array(data) {
-  if (data.buffer && data.byteOffset === 0 && data.byteLength === data.buffer.byteLength) return data.buffer
-  return data.buffer ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : new Uint8Array(data).buffer
+function arraysEqual(a, b) {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return false }
+  return true
 }
 
 function createUInt32LE(value) {
   const buf = new ArrayBuffer(4)
   new DataView(buf).setUint32(0, value, true)
   return new Uint8Array(buf)
-}
-
-function hexToUint8Array(hex) {
-  const bytes = new Uint8Array(hex.length / 2)
-  for (let i = 0; i < hex.length; i += 2) bytes[i / 2] = parseInt(hex.substr(i, 2), 16)
-  return bytes
 }
 
 function utf16leToUint8Array(str) {
@@ -71,10 +66,9 @@ function xorBytes(a, b) {
   return result
 }
 
-function arraysEqual(a, b) {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return false }
-  return true
+function getDataView(data) {
+  const u8 = toUint8Array(data)
+  return new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
 }
 
 // ── Web Crypto wrappers ─────────────────────────────
@@ -93,80 +87,60 @@ async function aesCbcDecrypt(key, iv, data) {
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, cryptoKey, data))
 }
 
-// Simulate AES-ECB by decrypting each 16-byte block with AES-CBC + zero IV
-async function aesEcbDecrypt(key, data) {
-  if (!key || key.length === 0) throw new Error('Empty key')
-  const ab = createArrayBufferFromUint8Array(data)
-  const decrypted = new Uint8Array(ab.byteLength)
-  const zeroIV = new Uint8Array(BLOCK_SIZE)
-  const cryptoKey = await crypto.subtle.importKey('raw', key, { name: 'AES-CBC' }, false, ['decrypt'])
-  for (let i = 0; i < ab.byteLength; i += BLOCK_SIZE) {
-    const block = new Uint8Array(ab, i, Math.min(BLOCK_SIZE, ab.byteLength - i))
-    // Pad short blocks (last block in ECB-encrypted data might not be padded)
-    const padded = new Uint8Array(BLOCK_SIZE)
-    padded.set(block)
-    const decryptedBlock = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: zeroIV }, cryptoKey, padded))
-    decrypted.set(decryptedBlock, i)
-  }
-  return decrypted
+// Pure JS AES-ECB via aes-js (Web Crypto doesn't support ECB)
+function aesEcbDecrypt(key, data) {
+  if (key.length === 32) return new aesjs.AES(key).decrypt(data)
+  // aes-js AES() only supports 128/192/256-bit keys, pass raw array
+  const aes = new aesjs.AES(Array.from(key))
+  return new Uint8Array(aes.decrypt(Array.from(toUint8Array(data))))
 }
 
 // ── Version detection ───────────────────────────────
 
 function getEncryptionVersion(encInfoContent) {
-  const content = toUint8Array(encInfoContent)
-  const view = new DataView(content.buffer, content.byteOffset, content.byteLength)
-  return { Major: view.getUint16(0, true), Minor: view.getUint16(2, true) }
+  const dv = getDataView(encInfoContent)
+  return { Major: dv.getUint16(0, true), Minor: dv.getUint16(2, true) }
 }
 
-// ── Standard Encryption (Minor = 2) ─────────────────
+// ── Standard Encryption (Minor = 0x02) ──────────────
 
 const ITER_COUNT = 50000
 
 function parseStandardEncryptionInfo(content) {
-  // Version is already read. Now read the binary header.
-  // Reset internal position: cfb content is a buf_array with .l property
-  if (typeof content.l !== 'undefined') content.l = 4 // skip version bytes
-  else content = content.slice(4)
-
-  return parseStandardInfoFromPosition(content)
-}
-
-function parseStandardInfoFromPosition(blob) {
-  const flags = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, 0)
+  const dv = getDataView(content)
+  // Bytes 0-3: version (already read, skip)
+  // Bytes 4-7: EncryptionInfo flags
+  const flags = dv.getUint32(4, true)
   if ((flags & 0x3F) !== 0x24) throw new Error('EncryptionInfo mismatch')
 
-  const headerSize = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, 4)
-  const hdrStart = typeof blob.l !== 'undefined' ? blob.l : 8
+  // Bytes 8-11: EncryptionHeader size
+  const headerSize = dv.getUint32(8, true)
+  const hdrStart = 12
 
   // Parse EncryptionHeader
-  const hdrFlags = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, hdrStart)
-  // Skip SizeExtra
-  if (typeof blob.read_shift === 'function') blob.l += 4
-  const algID = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, hdrStart + 8)
-  const algIDHash = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, hdrStart + 12)
-  const keySize = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, hdrStart + 16)
-  const providerType = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, hdrStart + 20)
-  // Skip Reserved1 + Reserved2
-  if (typeof blob.read_shift === 'function') blob.l += 8
-
-  // Read CSPName (utf16le, remaining bytes in header)
-  const hdrDataStart = typeof blob.l !== 'undefined' ? blob.l - (hdrStart + 32) : 32
-  // ... skip CSPName for now, we don't need it for decryption
-
   const hdrEnd = hdrStart + headerSize
-  if (typeof blob.read_shift === 'function') blob.l = hdrEnd
 
-  // Parse EncryptionVerifier
-  const saltSize = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, hdrEnd)
+  // Byte hdrStart + 4: SizeExtra (skip)
+  const algID = dv.getUint32(hdrStart + 8, true)
+  const algIDHash = dv.getUint32(hdrStart + 12, true)
+  const keySize = dv.getUint32(hdrStart + 16, true)
+  const providerType = dv.getUint32(hdrStart + 20, true)
+  // Skip Reserved1 + Reserved2 (8 bytes after ProviderType)
+  // Skip CSPName (utf16le, occupies remaining bytes of header)
+  // All fields above total 32 bytes of fixed header
+
+  // Parse EncryptionVerifier (starts at hdrEnd)
+  const saltSize = dv.getUint32(hdrEnd, true)
   const saltStart = hdrEnd + 4
-  const salt = getSlice(blob, saltStart, saltStart + 16)
+  const salt = new Uint8Array(dv.buffer, dv.byteOffset + saltStart, 16)
+
   const verifierStart = saltStart + 16
-  const encryptedVerifier = getSlice(blob, verifierStart, verifierStart + 16)
+  const encryptedVerifier = new Uint8Array(dv.buffer, dv.byteOffset + verifierStart, 16)
+
   const hashSizeStart = verifierStart + 16
-  const verifierHashSize = typeof blob.read_shift === 'function' ? blob.read_shift(4) : readUInt32LE(blob, hashSizeStart)
+  const verifierHashSize = dv.getUint32(hashSizeStart, true)
   const hashStart = hashSizeStart + 4
-  const encryptedVerifierHash = getSlice(blob, hashStart, hashStart + verifierHashSize)
+  const encryptedVerifierHash = new Uint8Array(dv.buffer, dv.byteOffset + hashStart, verifierHashSize)
 
   return {
     type: 'standard',
@@ -180,67 +154,47 @@ function parseStandardInfoFromPosition(blob) {
   }
 }
 
-function readUInt32LE(data, offset) {
-  const u8 = toUint8Array(data)
-  return u8[offset] | (u8[offset + 1] << 8) | (u8[offset + 2] << 16) | (u8[offset + 3] << 24)
-}
-
-function getSlice(blob, start, end) {
-  if (typeof blob.slice === 'function') {
-    const s = blob.slice(start, end)
-    return toUint8Array(s)
-  }
-  return toUint8Array(blob).slice(start, end)
-}
-
-function deriveStandardKey(password, salt, keySize) {
+async function deriveStandardKey(password, salt, keySize) {
   const cbRequiredKeyLength = keySize / 8
   const passwordBuf = utf16leToUint8Array(password)
 
   // H0 = SHA1(salt + password)
-  let hash = subtleHash('SHA-1', concat(salt, passwordBuf))
+  let saltedHash = await subtleHash('SHA-1', concat(salt, passwordBuf))
 
-  // Hi = SHA1(iterator + Hi-1) for ITER_COUNT iterations
-  // But subtleHash returns a Promise, so we need to handle this differently
-  return hash.then(async (saltedHash) => {
-    for (let i = 0; i < ITER_COUNT; i++) {
-      const ibytes = createUInt32LE(i)
-      saltedHash = await subtleHash('SHA-1', concat(ibytes, saltedHash))
-    }
+  // Hi = SHA1(iterator + Hi-1) for 50,000 iterations
+  for (let i = 0; i < ITER_COUNT; i++) {
+    const ibytes = createUInt32LE(i)
+    saltedHash = await subtleHash('SHA-1', concat(ibytes, saltedHash))
+  }
 
-    // Hfinal = SHA1(Hn + 0x00000000)
-    const block = new Uint8Array(4)
-    const hfinal = await subtleHash('SHA-1', concat(saltedHash, block))
+  // Hfinal = SHA1(Hn + 0x00000000)
+  const block = new Uint8Array(4)
+  const hfinal = await subtleHash('SHA-1', concat(saltedHash, block))
 
-    // HMAC-like key derivation
-    const buf1 = new Uint8Array(64)
-    buf1.fill(0x36)
-    buf1.set(hfinal.slice(0, Math.min(hfinal.length, 64)))
-    const x1 = await subtleHash('SHA-1', buf1)
+  // HMAC-like final derivation
+  const buf1 = new Uint8Array(64).fill(0x36)
+  buf1.set(hfinal.slice(0, Math.min(hfinal.length, 64)))
+  const x1 = await subtleHash('SHA-1', buf1)
 
-    const buf2 = new Uint8Array(64)
-    buf2.fill(0x5C)
-    buf2.set(hfinal.slice(0, Math.min(hfinal.length, 64)))
-    const x2 = await subtleHash('SHA-1', buf2)
+  const buf2 = new Uint8Array(64).fill(0x5C)
+  buf2.set(hfinal.slice(0, Math.min(hfinal.length, 64)))
+  const x2 = await subtleHash('SHA-1', buf2)
 
-    const x3 = concat(x1, x2)
-    return x3.slice(0, cbRequiredKeyLength)
-  })
+  return concat(x1, x2).slice(0, cbRequiredKeyLength)
 }
 
-async function verifyStandardKey(key, encryptedVerifier, encryptedVerifierHash) {
-  const verifier = await aesEcbDecrypt(key, encryptedVerifier)
-  const expectedHash = await subtleHash('SHA-1', verifier)
-
-  const decryptedHash = await aesEcbDecrypt(key, encryptedVerifierHash)
+function verifyStandardKey(key, encryptedVerifier, encryptedVerifierHash) {
+  const verifier = aesEcbDecrypt(key, encryptedVerifier)
+  const expectedHash = aesjs.utils.sha1(verifier)
+  const decryptedHash = aesEcbDecrypt(key, encryptedVerifierHash)
   const verifierHash = decryptedHash.slice(0, expectedHash.length)
-
-  return arraysEqual(expectedHash, verifierHash)
+  return arraysEqual(expectedHash, new Uint8Array(verifierHash))
 }
 
-async function decryptStandardPackage(key, encryptedPackage) {
+function decryptStandardPackage(key, encryptedPackage) {
   const input = toUint8Array(encryptedPackage)
-  const length = new DataView(input.buffer, input.byteOffset, 4).getUint32(0, true)
+  const dv = new DataView(input.buffer, input.byteOffset, input.byteLength)
+  const length = dv.getUint32(0, true)
 
   const outputChunks = []
   for (let i = 0; i < input.length - 8; i += PACKAGE_CHUNK_SIZE) {
@@ -256,15 +210,14 @@ async function decryptStandardPackage(key, encryptedPackage) {
       chunk = padded
     }
 
-    const decrypted = await aesEcbDecrypt(key, chunk)
-    outputChunks.push(decrypted)
+    outputChunks.push(aesEcbDecrypt(key, chunk))
   }
 
   const output = concat(...outputChunks)
   return output.slice(0, length)
 }
 
-// ── Agile Encryption (Minor = 4) ────────────────────
+// ── Agile Encryption (Minor = 0x04) ─────────────────
 
 function base64ToUint8Array(b64) {
   const binary = atob(b64)
@@ -275,8 +228,8 @@ function base64ToUint8Array(b64) {
 
 function parseAgileEncryptionInfo(buffer) {
   const buf = toUint8Array(buffer)
-  const prefixLen = AGILE_PREFIX.length
-  const xmlStr = new TextDecoder().decode(buf.slice(prefixLen))
+  // Skip 8-byte prefix: version (4) + reserved (4)
+  const xmlStr = new TextDecoder().decode(buf.slice(8))
   const doc = new DOMParser().parseFromString(xmlStr, 'text/xml')
   const info = {}
 
@@ -374,7 +327,7 @@ async function decryptAgile(encInfo, encryptedPackageContent, password) {
   const pkgSalt = encInfo.keyData.saltValue
   const pkgBlockSize = encInfo.keyData.blockSize || 16
 
-  const encPackage = toUint8Array(encryptedPackageContent.slice ? encryptedPackageContent.slice(8) : encryptedPackageContent.subarray(8))
+  const encPackage = toUint8Array(encryptedPackageContent.slice(8))
 
   const decryptedChunks = []
   for (let i = 0; i < encPackage.length; i += PACKAGE_CHUNK_SIZE) {
@@ -430,17 +383,16 @@ export async function decryptOfficeFile(input, password) {
   const version = getEncryptionVersion(encryptionInfoEntry.content)
 
   if (version.Minor === 0x02 || version.Minor === 0x03) {
-    // Standard Encryption (or Extensible, treated as Standard)
     const info = parseStandardEncryptionInfo(encryptionInfoEntry.content)
     const key = await deriveStandardKey(password, info.Salt, info.KeySize)
-    const valid = await verifyStandardKey(key, info.EncryptedVerifier, info.EncryptedVerifierHash)
-    if (!valid) throw new Error('The password is incorrect')
-    const decrypted = await decryptStandardPackage(key, encryptedPackageEntry.content)
+    if (!verifyStandardKey(key, info.EncryptedVerifier, info.EncryptedVerifierHash)) {
+      throw new Error('The password is incorrect')
+    }
+    const decrypted = decryptStandardPackage(key, encryptedPackageEntry.content)
     return decrypted.buffer
   }
 
   if (version.Minor === 0x04) {
-    // Agile Encryption
     const encInfo = parseAgileEncryptionInfo(encryptionInfoEntry.content)
     return decryptAgile(encInfo, encryptedPackageEntry.content, password)
   }
