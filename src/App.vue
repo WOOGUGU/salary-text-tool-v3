@@ -4,7 +4,11 @@
     <div class="header">
       <h1>📊 Excel Sync & Compare Master</h1>
       <div class="header-actions">
-        <t-button theme="primary" variant="outline" @click="mappingDialogVisible = true">
+        <t-button
+          theme="primary"
+          variant="outline"
+          @click="mappingDialogVisible = true"
+        >
           <template #icon><t-icon name="link" /></template>
           字段映射
         </t-button>
@@ -16,7 +20,13 @@
           <template #icon><t-icon name="upload" /></template>
           导入配置
         </t-button>
-        <input ref="configInput" type="file" accept=".json" style="display:none" @change="importConfig" />
+        <input
+          ref="configInput"
+          type="file"
+          accept=".json"
+          style="display: none"
+          @change="importConfig"
+        />
       </div>
     </div>
 
@@ -34,18 +44,30 @@
               accept=".xlsx,.xls,.csv,.ods,.xlsb,.xlsm,.xml,.et,.txt,.dbf,.prn,.slk,.dif"
               @change="(files) => handleUpload(files, 'A')"
             />
-            <t-alert v-if="tableA.rows.length" theme="success" style="margin-top:8px">
-              已加载 {{ tableA.rows.length }} 行 · {{ tableA.headers.length }} 列
-              <template v-if="tableA.sheetNames.length > 1"> · 工作表: {{ tableA.activeSheet }}</template>
+            <t-alert
+              v-if="tableA.rows.length"
+              theme="success"
+              style="margin-top: 8px"
+            >
+              已加载 {{ tableA.rows.length }} 行 ·
+              {{ tableA.headers.length }} 列
+              <template v-if="tableA.sheetNames.length > 1">
+                · 工作表: {{ tableA.activeSheet }}</template
+              >
             </t-alert>
             <t-select
               v-if="tableA.sheetNames.length > 1"
               v-model="tableA.activeSheet"
               placeholder="选择工作表"
-              style="margin-top:8px; width:100%"
+              style="margin-top: 8px; width: 100%"
               @change="(val) => handleSheetChange(val, 'A')"
             >
-              <t-option v-for="s in tableA.sheetNames" :key="s" :value="s" :label="s" />
+              <t-option
+                v-for="s in tableA.sheetNames"
+                :key="s"
+                :value="s"
+                :label="s"
+              />
             </t-select>
             <t-select
               v-if="tableA.headers.length"
@@ -53,10 +75,15 @@
               placeholder="选择唯一索引列"
               clearable
               filterable
-              style="margin-top:8px; width:100%"
+              style="margin-top: 8px; width: 100%"
               @change="onKeyChange"
             >
-              <t-option v-for="h in tableA.headers" :key="h" :value="h" :label="h" />
+              <t-option
+                v-for="h in tableA.headers"
+                :key="h"
+                :value="h"
+                :label="h"
+              />
             </t-select>
           </t-card>
         </t-col>
@@ -70,18 +97,30 @@
               accept=".xlsx,.xls,.csv,.ods,.xlsb,.xlsm,.xml,.et,.txt,.dbf,.prn,.slk,.dif"
               @change="(files) => handleUpload(files, 'B')"
             />
-            <t-alert v-if="tableB.rows.length" theme="success" style="margin-top:8px">
-              已加载 {{ tableB.rows.length }} 行 · {{ tableB.headers.length }} 列
-              <template v-if="tableB.sheetNames.length > 1"> · 工作表: {{ tableB.activeSheet }}</template>
+            <t-alert
+              v-if="tableB.rows.length"
+              theme="success"
+              style="margin-top: 8px"
+            >
+              已加载 {{ tableB.rows.length }} 行 ·
+              {{ tableB.headers.length }} 列
+              <template v-if="tableB.sheetNames.length > 1">
+                · 工作表: {{ tableB.activeSheet }}</template
+              >
             </t-alert>
             <t-select
               v-if="tableB.sheetNames.length > 1"
               v-model="tableB.activeSheet"
               placeholder="选择工作表"
-              style="margin-top:8px; width:100%"
+              style="margin-top: 8px; width: 100%"
               @change="(val) => handleSheetChange(val, 'B')"
             >
-              <t-option v-for="s in tableB.sheetNames" :key="s" :value="s" :label="s" />
+              <t-option
+                v-for="s in tableB.sheetNames"
+                :key="s"
+                :value="s"
+                :label="s"
+              />
             </t-select>
             <t-select
               v-if="tableB.headers.length"
@@ -89,10 +128,15 @@
               placeholder="选择唯一索引列"
               clearable
               filterable
-              style="margin-top:8px; width:100%"
+              style="margin-top: 8px; width: 100%"
               @change="onKeyChange"
             >
-              <t-option v-for="h in tableB.headers" :key="h" :value="h" :label="h" />
+              <t-option
+                v-for="h in tableB.headers"
+                :key="h"
+                :value="h"
+                :label="h"
+              />
             </t-select>
           </t-card>
         </t-col>
@@ -107,23 +151,14 @@
       cancel-btn="我知道了"
       width="600px"
     >
-      <div v-for="d in duplicateDialog.items" :key="d.key" style="margin-bottom:4px">
-        Table {{ d.table }} — 列 "{{ d.column }}" 中的键 "{{ d.key }}" 重复出现 (行 {{ d.rowA+2 }} 和行 {{ d.rowB+2 }})
+      <div
+        v-for="d in duplicateDialog.items"
+        :key="d.key"
+        style="margin-bottom: 4px"
+      >
+        Table {{ d.table }} — 列 "{{ d.column }}" 中的键 "{{ d.key }}" 重复出现
+        (行 {{ d.rowA + 2 }} 和行 {{ d.rowB + 2 }})
       </div>
-    </t-dialog>
-
-    <!-- Password Dialog -->
-    <t-dialog
-      v-model:visible="passwordDialog.visible"
-      header="🔐 需要密码"
-      :confirm-btn="{ content: '确定', theme: 'primary' }"
-      cancel-btn="取消"
-      width="400px"
-      @confirm="onPasswordConfirm"
-      @cancel="onPasswordCancel"
-    >
-      <div style="margin-bottom:8px; color:#666;">文件 "{{ passwordDialog.fileName }}" 受密码保护，请输入密码：</div>
-      <t-input v-model="passwordInput" type="password" placeholder="请输入Excel密码" clearable @enter="onPasswordConfirm" />
     </t-dialog>
 
     <!-- Field Mapping Dialog -->
@@ -133,36 +168,75 @@
       width="800px"
       :footer="false"
     >
-      <div style="margin-bottom:12px; display:flex; gap:8px;">
+      <div style="margin-bottom: 12px; display: flex; gap: 8px">
         <t-button size="small" theme="primary" @click="addSimpleMapping">
           <template #icon><t-icon name="add" /></template>
           简单映射
         </t-button>
-        <t-button size="small" theme="warning" variant="outline" @click="addFormulaMapping">
+        <t-button
+          size="small"
+          theme="warning"
+          variant="outline"
+          @click="addFormulaMapping"
+        >
           <template #icon><t-icon name="functions" /></template>
           公式映射
         </t-button>
-        <t-tag v-if="mappings.length > 0" theme="primary" variant="light" style="margin-left:auto">
+        <t-tag
+          v-if="mappings.length > 0"
+          theme="primary"
+          variant="light"
+          style="margin-left: auto"
+        >
           {{ mappings.length }} 条规则
         </t-tag>
       </div>
 
-      <div v-if="mappings.length === 0" style="color:#999; text-align:center; padding:32px;">
+      <div
+        v-if="mappings.length === 0"
+        style="color: #999; text-align: center; padding: 32px"
+      >
         暂无映射规则，请点击上方按钮添加
       </div>
 
       <div v-for="(m, idx) in mappings" :key="idx" class="mapping-row">
-        <t-tag :theme="m.type === 'simple' ? 'primary' : 'warning'" size="small" style="min-width:56px; text-align:center; flex-shrink:0;">
+        <t-tag
+          :theme="m.type === 'simple' ? 'primary' : 'warning'"
+          size="small"
+          style="min-width: 56px; text-align: center; flex-shrink: 0"
+        >
           {{ m.type === 'simple' ? '简单' : '公式' }}
         </t-tag>
 
         <template v-if="m.type === 'simple'">
-          <t-select v-model="m.sourceCol" placeholder="Table A 列" filterable size="small" style="flex:1; min-width:0;">
-            <t-option v-for="h in tableA.headers" :key="h" :value="h" :label="h" />
+          <t-select
+            v-model="m.sourceCol"
+            placeholder="Table A 列"
+            filterable
+            size="small"
+            style="flex: 1; min-width: 0"
+          >
+            <t-option
+              v-for="h in tableA.headers"
+              :key="h"
+              :value="h"
+              :label="h"
+            />
           </t-select>
-          <t-icon name="arrow-right" style="flex-shrink:0;" />
-          <t-select v-model="m.targetCol" placeholder="Table B 列" filterable size="small" style="flex:1; min-width:0;">
-            <t-option v-for="h in tableB.headers" :key="h" :value="h" :label="h" />
+          <t-icon name="arrow-right" style="flex-shrink: 0" />
+          <t-select
+            v-model="m.targetCol"
+            placeholder="Table B 列"
+            filterable
+            size="small"
+            style="flex: 1; min-width: 0"
+          >
+            <t-option
+              v-for="h in tableB.headers"
+              :key="h"
+              :value="h"
+              :label="h"
+            />
           </t-select>
         </template>
 
@@ -171,15 +245,32 @@
             v-model="m.formula"
             placeholder="如: {基本工资} + {绩效} - {扣款}"
             size="small"
-            style="flex:3; min-width:0;"
+            style="flex: 3; min-width: 0"
           />
-          <t-icon name="equals" style="flex-shrink:0;" />
-          <t-select v-model="m.targetCol" placeholder="目标列" filterable size="small" style="flex:1; min-width:0;">
-            <t-option v-for="h in tableB.headers" :key="h" :value="h" :label="h" />
+          <t-icon name="equals" style="flex-shrink: 0" />
+          <t-select
+            v-model="m.targetCol"
+            placeholder="目标列"
+            filterable
+            size="small"
+            style="flex: 1; min-width: 0"
+          >
+            <t-option
+              v-for="h in tableB.headers"
+              :key="h"
+              :value="h"
+              :label="h"
+            />
           </t-select>
         </template>
 
-        <t-button theme="danger" variant="text" size="small" @click="removeMapping(idx)" style="flex-shrink:0;">
+        <t-button
+          theme="danger"
+          variant="text"
+          size="small"
+          @click="removeMapping(idx)"
+          style="flex-shrink: 0"
+        >
           <t-icon name="delete" />
         </t-button>
       </div>
@@ -193,7 +284,11 @@
         <t-col :span="6">
           <t-card title="Table A" bordered>
             <template #actions>
-              <t-button size="small" variant="outline" @click="exportTable('A')">
+              <t-button
+                size="small"
+                variant="outline"
+                @click="exportTable('A')"
+              >
                 <template #icon><t-icon name="download" /></template>
                 导出
               </t-button>
@@ -218,7 +313,11 @@
         <t-col :span="6">
           <t-card title="Table B" bordered>
             <template #actions>
-              <t-button size="small" variant="outline" @click="exportTable('B')">
+              <t-button
+                size="small"
+                variant="outline"
+                @click="exportTable('B')"
+              >
                 <template #icon><t-icon name="download" /></template>
                 导出
               </t-button>
@@ -260,11 +359,21 @@
 
       <!-- Stats -->
       <div class="stats-bar" v-if="comparisonStats">
-        <t-tag theme="success" variant="light">匹配: {{ comparisonStats.matched }}</t-tag>
-        <t-tag theme="warning" variant="light">差异: {{ comparisonStats.diffs }}</t-tag>
-        <t-tag theme="danger" variant="light">错误: {{ comparisonStats.errors }}</t-tag>
-        <t-tag theme="default" variant="light">仅A: {{ comparisonStats.onlyA }}</t-tag>
-        <t-tag theme="default" variant="light">仅B: {{ comparisonStats.onlyB }}</t-tag>
+        <t-tag theme="success" variant="light"
+          >匹配: {{ comparisonStats.matched }}</t-tag
+        >
+        <t-tag theme="warning" variant="light"
+          >差异: {{ comparisonStats.diffs }}</t-tag
+        >
+        <t-tag theme="danger" variant="light"
+          >错误: {{ comparisonStats.errors }}</t-tag
+        >
+        <t-tag theme="default" variant="light"
+          >仅A: {{ comparisonStats.onlyA }}</t-tag
+        >
+        <t-tag theme="default" variant="light"
+          >仅B: {{ comparisonStats.onlyB }}</t-tag
+        >
       </div>
     </div>
 
@@ -277,7 +386,11 @@
 
 <script setup>
 import { ref, reactive, computed, watch, nextTick, h } from 'vue'
-import { parseExcelFile, getSheetNames, exportToExcel, PasswordRequiredError } from './core/excelParser.js'
+import {
+  parseExcelFile,
+  getSheetNames,
+  exportToExcel,
+} from './core/excelParser.js'
 import { calculateFormula } from './core/formulaEngine.js'
 import { matchRows } from './core/dataMatcher.js'
 import { applySync, computeComparison } from './core/syncEngine.js'
@@ -288,8 +401,24 @@ const configInput = ref(null)
 const mappingDialogVisible = ref(false)
 const comparisonKey = ref(0)
 
-const tableA = reactive({ rows: [], headers: [], keyColumn: '', fileName: '', sheetNames: [], activeSheet: '', rawFile: null, password: '' })
-const tableB = reactive({ rows: [], headers: [], keyColumn: '', fileName: '', sheetNames: [], activeSheet: '', rawFile: null, password: '' })
+const tableA = reactive({
+  rows: [],
+  headers: [],
+  keyColumn: '',
+  fileName: '',
+  sheetNames: [],
+  activeSheet: '',
+  rawFile: null,
+})
+const tableB = reactive({
+  rows: [],
+  headers: [],
+  keyColumn: '',
+  fileName: '',
+  sheetNames: [],
+  activeSheet: '',
+  rawFile: null,
+})
 const mappings = ref([])
 const comparisonResults = ref([])
 const selectedKey = ref({ A: null, B: null })
@@ -297,38 +426,11 @@ const comparisonStats = ref(null)
 
 const duplicateDialog = reactive({ visible: false, items: [] })
 
-const passwordDialog = reactive({ visible: false, fileName: '' })
-const passwordInput = ref('')
-let passwordResolve = null
-
-function requestPassword(fileName) {
-  return new Promise((resolve) => {
-    passwordDialog.fileName = fileName
-    passwordInput.value = ''
-    passwordDialog.visible = true
-    passwordResolve = resolve
-  })
-}
-
-function onPasswordConfirm() {
-  if (passwordResolve) {
-    passwordResolve(passwordInput.value)
-    passwordResolve = null
-  }
-  passwordDialog.visible = false
-}
-
-function onPasswordCancel() {
-  if (passwordResolve) {
-    passwordResolve(null)
-    passwordResolve = null
-  }
-  passwordDialog.visible = false
-}
-
 // Assign row IDs for table keying
 function assignRowIds(rows) {
-  rows.forEach((r, i) => { r.__row_id__ = i })
+  rows.forEach((r, i) => {
+    r.__row_id__ = i
+  })
 }
 
 // ── File Upload ────────────────────────────────────
@@ -340,25 +442,9 @@ async function handleUpload(files, table) {
   const target = table === 'A' ? tableA : tableB
 
   try {
-    let pwd = undefined
-    let sheetNames, result
+    const sheetNames = await getSheetNames(file)
+    const result = await parseExcelFile(file, sheetNames[0])
 
-    while (true) {
-      try {
-        sheetNames = await getSheetNames(file, pwd)
-        result = await parseExcelFile(file, sheetNames[0], pwd)
-        break
-      } catch (err) {
-        if (err instanceof PasswordRequiredError) {
-          pwd = await requestPassword(file.name)
-          if (!pwd) return
-          continue
-        }
-        throw err
-      }
-    }
-
-    target.password = pwd || ''
     assignRowIds(result.rows)
     target.rows = result.rows
     target.headers = result.headers
@@ -367,8 +453,11 @@ async function handleUpload(files, table) {
     target.activeSheet = result.activeSheet
     target.rawFile = file
     target.keyColumn = ''
-    const sheetInfo = sheetNames.length > 1 ? ` (工作表: ${result.activeSheet})` : ''
-    MessagePlugin.success(`${result.fileName} 加载成功 (${result.rows.length} 行)${sheetInfo}`)
+    const sheetInfo =
+      sheetNames.length > 1 ? ` (工作表: ${result.activeSheet})` : ''
+    MessagePlugin.success(
+      `${result.fileName} 加载成功 (${result.rows.length} 行)${sheetInfo}`,
+    )
     comparisonResults.value = []
     comparisonStats.value = null
   } catch (err) {
@@ -380,23 +469,7 @@ async function handleSheetChange(sheetName, table) {
   const target = table === 'A' ? tableA : tableB
   if (!target.rawFile) return
   try {
-    let pwd = target.password || undefined
-    let result
-
-    while (true) {
-      try {
-        result = await parseExcelFile(target.rawFile, sheetName, pwd)
-        break
-      } catch (err) {
-        if (err instanceof PasswordRequiredError) {
-          pwd = await requestPassword(target.rawFile.name)
-          if (!pwd) return
-          target.password = pwd
-          continue
-        }
-        throw err
-      }
-    }
+    const result = await parseExcelFile(target.rawFile, sheetName)
 
     assignRowIds(result.rows)
     target.rows = result.rows
@@ -405,7 +478,9 @@ async function handleSheetChange(sheetName, table) {
     target.keyColumn = ''
     comparisonResults.value = []
     comparisonStats.value = null
-    MessagePlugin.success(`已切换到工作表 "${sheetName}" (${result.rows.length} 行)`)
+    MessagePlugin.success(
+      `已切换到工作表 "${sheetName}" (${result.rows.length} 行)`,
+    )
   } catch (err) {
     MessagePlugin.error(err.message)
   }
@@ -419,30 +494,48 @@ function onKeyChange() {
 
 // ── Table Columns ──────────────────────────────────
 const tableAColumns = computed(() =>
-  tableA.headers.map(colName => ({
+  tableA.headers.map((colName) => ({
     colKey: colName,
     title: colName,
     ellipsis: true,
     minWidth: 120,
-    cell: (_h, { row }) => _h('span', { style: getCellStyle(colName, row, 'A') }, String(row[colName] ?? ''))
-  }))
+    cell: (_h, { row }) =>
+      _h(
+        'span',
+        { style: getCellStyle(colName, row, 'A') },
+        String(row[colName] ?? ''),
+      ),
+  })),
 )
 const tableBColumns = computed(() =>
-  tableB.headers.map(colName => ({
+  tableB.headers.map((colName) => ({
     colKey: colName,
     title: colName,
     ellipsis: true,
     minWidth: 120,
-    cell: (_h, { row }) => _h('span', { style: getCellStyle(colName, row, 'B') }, String(row[colName] ?? ''))
-  }))
+    cell: (_h, { row }) =>
+      _h(
+        'span',
+        { style: getCellStyle(colName, row, 'B') },
+        String(row[colName] ?? ''),
+      ),
+  })),
 )
 
 // ── Mappings ───────────────────────────────────────
 function addSimpleMapping() {
-  mappings.value.push({ type: 'simple', sourceCol: tableA.headers[0] || '', targetCol: tableB.headers[0] || '' })
+  mappings.value.push({
+    type: 'simple',
+    sourceCol: tableA.headers[0] || '',
+    targetCol: tableB.headers[0] || '',
+  })
 }
 function addFormulaMapping() {
-  mappings.value.push({ type: 'formula', formula: '', targetCol: tableB.headers[0] || '' })
+  mappings.value.push({
+    type: 'formula',
+    formula: '',
+    targetCol: tableB.headers[0] || '',
+  })
 }
 function removeMapping(idx) {
   mappings.value.splice(idx, 1)
@@ -459,7 +552,12 @@ function runComparison() {
     return
   }
 
-  const matchResult = matchRows(tableA, tableA.keyColumn, tableB, tableB.keyColumn)
+  const matchResult = matchRows(
+    tableA,
+    tableA.keyColumn,
+    tableB,
+    tableB.keyColumn,
+  )
 
   // Check duplicates
   if (matchResult.duplicates.length > 0) {
@@ -469,12 +567,20 @@ function runComparison() {
   }
 
   comparisonResults.value = computeComparison(
-    tableA.rows, tableB.rows,
-    tableA.keyColumn, tableB.keyColumn,
-    mappings.value
+    tableA.rows,
+    tableB.rows,
+    tableA.keyColumn,
+    tableB.keyColumn,
+    mappings.value,
   )
 
-  const stats = { matched: 0, diffs: 0, errors: 0, onlyA: matchResult.onlyInA.length, onlyB: matchResult.onlyInB.length }
+  const stats = {
+    matched: 0,
+    diffs: 0,
+    errors: 0,
+    onlyA: matchResult.onlyInA.length,
+    onlyB: matchResult.onlyInB.length,
+  }
   for (const r of comparisonResults.value) {
     if (r.status === 'same') stats.matched++
     else if (r.status === 'diff') stats.diffs++
@@ -521,41 +627,66 @@ function getCellStyle(colKey, row, table) {
   if (comparisonResults.value.length === 0) return {}
   const keyCol = table === 'A' ? tableA.keyColumn : tableB.keyColumn
   const rowKey = String(row[keyCol] ?? '')
-  const cr = comparisonResults.value.find(r => r.key === rowKey)
+  const cr = comparisonResults.value.find((r) => r.key === rowKey)
   if (!cr) return {}
 
-  const diff = cr.diffs.find(d =>
-    (table === 'A' && d.sourceCol === colKey) ||
-    (table === 'B' && d.targetCol === colKey)
+  const diff = cr.diffs.find(
+    (d) =>
+      (table === 'A' && d.sourceCol === colKey) ||
+      (table === 'B' && d.targetCol === colKey),
   )
   if (!diff) return {}
 
-  if (diff.status === 'error') return {
-    backgroundColor: '#ffe0e0', color: '#d54941', padding: '2px 6px', borderRadius: '4px',
-    boxShadow: 'inset 0 0 0 2px #e34d59',
-  }
-  if (diff.status === 'mismatch') return {
-    backgroundColor: '#fff0f0', padding: '2px 6px', borderRadius: '4px',
-    boxShadow: 'inset 0 0 0 2px #f5a0a0',
-  }
-  if (diff.status === 'match') return {
-    backgroundColor: '#e8f5e9', padding: '2px 6px', borderRadius: '4px',
-    boxShadow: 'inset 0 0 0 2px #66bb6a',
-  }
+  if (diff.status === 'error')
+    return {
+      backgroundColor: '#ffe0e0',
+      color: '#d54941',
+      padding: '2px 6px',
+      borderRadius: '4px',
+      boxShadow: 'inset 0 0 0 2px #e34d59',
+    }
+  if (diff.status === 'mismatch')
+    return {
+      backgroundColor: '#fff0f0',
+      padding: '2px 6px',
+      borderRadius: '4px',
+      boxShadow: 'inset 0 0 0 2px #f5a0a0',
+    }
+  if (diff.status === 'match')
+    return {
+      backgroundColor: '#e8f5e9',
+      padding: '2px 6px',
+      borderRadius: '4px',
+      boxShadow: 'inset 0 0 0 2px #66bb6a',
+    }
   return {}
 }
 
 // ── Sync ───────────────────────────────────────────
 function syncAToB() {
   if (!canSync()) return
-  applySync(tableA.rows, tableB.rows, tableA.keyColumn, tableB.keyColumn, mappings.value, 'A->B')
+  applySync(
+    tableA.rows,
+    tableB.rows,
+    tableA.keyColumn,
+    tableB.keyColumn,
+    mappings.value,
+    'A->B',
+  )
   MessagePlugin.success('A → B 同步完成')
   runComparison()
 }
 
 function syncBToA() {
   if (!canSync()) return
-  applySync(tableB.rows, tableA.rows, tableB.keyColumn, tableA.keyColumn, mappings.value, 'B->A')
+  applySync(
+    tableB.rows,
+    tableA.rows,
+    tableB.keyColumn,
+    tableA.keyColumn,
+    mappings.value,
+    'B->A',
+  )
   MessagePlugin.success('B → A 同步完成')
   runComparison()
 }
@@ -581,7 +712,9 @@ function exportTable(table) {
   }
   // Remove internal __row_id__ before export
   const cleanRows = target.rows.map(({ __row_id__, ...rest }) => rest)
-  const name = target.fileName ? target.fileName.replace('.xlsx', '_export.xlsx') : `Table_${table}_export.xlsx`
+  const name = target.fileName
+    ? target.fileName.replace('.xlsx', '_export.xlsx')
+    : `Table_${table}_export.xlsx`
   exportToExcel(cleanRows, name)
   MessagePlugin.success(`已导出 ${name}`)
 }
@@ -589,11 +722,21 @@ function exportTable(table) {
 // ── Config Persistence ─────────────────────────────
 function exportConfig() {
   const config = {
-    tableA: { keyColumn: tableA.keyColumn, fileName: tableA.fileName, activeSheet: tableA.activeSheet },
-    tableB: { keyColumn: tableB.keyColumn, fileName: tableB.fileName, activeSheet: tableB.activeSheet },
+    tableA: {
+      keyColumn: tableA.keyColumn,
+      fileName: tableA.fileName,
+      activeSheet: tableA.activeSheet,
+    },
+    tableB: {
+      keyColumn: tableB.keyColumn,
+      fileName: tableB.fileName,
+      activeSheet: tableB.activeSheet,
+    },
     mappings: mappings.value,
   }
-  const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' })
+  const blob = new Blob([JSON.stringify(config, null, 2)], {
+    type: 'application/json',
+  })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -640,7 +783,8 @@ function importConfig(e) {
 body {
   margin: 0;
   background: #f5f7fa;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 #app-root {
